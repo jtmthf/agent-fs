@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"sync/atomic"
 
 	"connectrpc.com/connect"
 
@@ -16,6 +17,20 @@ import (
 // credentials. The server verifies every uploaded object's address.
 type RemoteObjects struct {
 	S agentfsv1connect.SessionServiceClient
+	// Transfer counters (bytes of object payload moved over the wire).
+	Fetches, FetchedBytes, Uploads, UploadedBytes atomic.Int64
+}
+
+// TransferStats is a snapshot of RemoteObjects counters.
+type TransferStats struct {
+	Fetches       int64 `json:"fetches"`
+	FetchedBytes  int64 `json:"fetched_bytes"`
+	Uploads       int64 `json:"uploads"`
+	UploadedBytes int64 `json:"uploaded_bytes"`
+}
+
+func (r *RemoteObjects) Stats() TransferStats {
+	return TransferStats{r.Fetches.Load(), r.FetchedBytes.Load(), r.Uploads.Load(), r.UploadedBytes.Load()}
 }
 
 var _ objects.API = (*RemoteObjects)(nil)
@@ -48,12 +63,16 @@ func (r *RemoteObjects) Put(ctx context.Context, objs []objects.Object) error {
 	req := &pb.PutObjectsRequest{Objects: make([]*pb.PutObject, len(objs))}
 	for i, o := range objs {
 		req.Objects[i] = &pb.PutObject{Hash: o.Hash.Bytes(), Kind: uint32(o.Kind), Size: o.Size, Data: o.Data}
+		r.UploadedBytes.Add(int64(len(o.Data)))
 	}
+	r.Uploads.Add(1)
 	_, err := r.S.PutObjects(ctx, connect.NewRequest(req))
 	return err
 }
 
 func (r *RemoteObjects) PutPack(ctx context.Context, id core.Hash, data []byte) error {
+	r.Uploads.Add(1)
+	r.UploadedBytes.Add(int64(len(data)))
 	_, err := r.S.PutPack(ctx, connect.NewRequest(&pb.PutPackRequest{Id: id.Bytes(), Data: data}))
 	return err
 }
@@ -63,6 +82,8 @@ func (r *RemoteObjects) Get(ctx context.Context, h core.Hash) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	r.Fetches.Add(1)
+	r.FetchedBytes.Add(int64(len(resp.Msg.Data)))
 	return resp.Msg.Data, nil
 }
 
@@ -71,5 +92,7 @@ func (r *RemoteObjects) GetPackRange(ctx context.Context, pack core.Hash, off, n
 	if err != nil {
 		return nil, err
 	}
+	r.Fetches.Add(1)
+	r.FetchedBytes.Add(int64(len(resp.Msg.Data)))
 	return resp.Msg.Data, nil
 }

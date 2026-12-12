@@ -134,8 +134,13 @@ func NewFaulty(s Store) *Faulty {
 	return &Faulty{S: s, failPutAfter: -1, rng: rand.New(rand.NewSource(1))}
 }
 
-func (f *Faulty) SetFailPutAfter(n int64) { f.mu.Lock(); f.failPutAfter = n; f.puts.Store(0); f.mu.Unlock() }
-func (f *Faulty) SetFailRate(p float64)   { f.mu.Lock(); f.failRate = p; f.mu.Unlock() }
+func (f *Faulty) SetFailPutAfter(n int64) {
+	f.mu.Lock()
+	f.failPutAfter = n
+	f.puts.Store(0)
+	f.mu.Unlock()
+}
+func (f *Faulty) SetFailRate(p float64) { f.mu.Lock(); f.failRate = p; f.mu.Unlock() }
 func (f *Faulty) SetLatency(d time.Duration) {
 	f.mu.Lock()
 	f.latency = d

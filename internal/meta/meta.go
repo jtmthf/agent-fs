@@ -55,13 +55,13 @@ type Token struct {
 
 // FSConfig is per-filesystem configuration stored as JSON.
 type FSConfig struct {
-	Chunker       string `json:"chunker,omitempty"`        // e.g. "fastcdc:1M"
+	Chunker       string `json:"chunker,omitempty"` // e.g. "fastcdc:1M"
 	InlineMax     int    `json:"inline_max,omitempty"`
 	PackThreshold int    `json:"pack_threshold,omitempty"`
 	Compress      *bool  `json:"compress,omitempty"`
 	// Retention for unnamed checkpoints.
-	KeepCheckpoints int           `json:"keep_checkpoints,omitempty"`
-	MaxFileSize     int64         `json:"max_file_size,omitempty"`
+	KeepCheckpoints int   `json:"keep_checkpoints,omitempty"`
+	MaxFileSize     int64 `json:"max_file_size,omitempty"`
 }
 
 type Filesystem struct {
@@ -154,10 +154,10 @@ type PublishRequest struct {
 	Token  int64
 	Holder string
 	// Root and its statistics.
-	Root  core.Hash
-	Stats core.Stats
-	Kind  string
-	Name  *string
+	Root            core.Hash
+	Stats           core.Stats
+	Kind            string
+	Name            *string
 	Author, Message string
 	Metadata        map[string]string
 	// StartedAt is when the commit first touched objects; the publish is

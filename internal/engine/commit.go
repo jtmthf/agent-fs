@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"agentfs/internal/core"
-	"agentfs/internal/obs"
 	"agentfs/internal/objects"
+	"agentfs/internal/obs"
 )
 
 // PublishFunc makes a new root visible (e.g. compare-and-swap of a branch
@@ -19,15 +19,15 @@ type PublishFunc func(ctx context.Context, root core.Hash, r *core.Root) error
 
 // CommitResult describes a completed commit.
 type CommitResult struct {
-	Root      core.Hash        `json:"root"`
-	Parent    core.Hash        `json:"parent"`
-	Noop      bool             `json:"noop"`
-	Files     int              `json:"files_flushed"`
-	Dirs      int              `json:"dirs_written"`
+	Root      core.Hash          `json:"root"`
+	Parent    core.Hash          `json:"parent"`
+	Noop      bool               `json:"noop"`
+	Files     int                `json:"files_flushed"`
+	Dirs      int                `json:"dirs_written"`
 	Objects   objects.WriteStats `json:"objects"`
-	CutTime   time.Duration    `json:"cut_ns"`
-	FlushTime time.Duration    `json:"flush_ns"`
-	Total     time.Duration    `json:"total_ns"`
+	CutTime   time.Duration      `json:"cut_ns"`
+	FlushTime time.Duration      `json:"flush_ns"`
+	Total     time.Duration      `json:"total_ns"`
 }
 
 type fileFix struct {
@@ -451,8 +451,8 @@ func (v *Volume) chunkRegion(ctx context.Context, n *node, s, e uint64, emit fun
 	ch := v.env.Config.Chunker
 	window := max(ch.Max()*2, 8<<20)
 	var buf []byte
-	pos := s     // next file offset to read into buf
-	bufOff := s  // file offset of buf[0]
+	pos := s    // next file offset to read into buf
+	bufOff := s // file offset of buf[0]
 	for {
 		if pos < e && len(buf) < window {
 			k := min(uint64(window-len(buf)), e-pos)

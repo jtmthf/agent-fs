@@ -52,13 +52,13 @@ type Writer struct {
 
 // WriteStats summarises a commit's object traffic.
 type WriteStats struct {
-	Objects       int   `json:"objects"`
-	Packs         int   `json:"packs"`
-	Puts          int   `json:"puts"`
-	LogicalBytes  int64 `json:"logical_bytes"`
-	StoredBytes   int64 `json:"stored_bytes"`
-	DedupHits     int   `json:"dedup_hits"`
-	DedupBytes    int64 `json:"dedup_bytes"`
+	Objects      int   `json:"objects"`
+	Packs        int   `json:"packs"`
+	Puts         int   `json:"puts"`
+	LogicalBytes int64 `json:"logical_bytes"`
+	StoredBytes  int64 `json:"stored_bytes"`
+	DedupHits    int   `json:"dedup_hits"`
+	DedupBytes   int64 `json:"dedup_bytes"`
 }
 
 func NewWriter(ctx context.Context, api API, cfg WriterConfig) *Writer {

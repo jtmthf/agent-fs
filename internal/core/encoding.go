@@ -19,13 +19,13 @@ const encVersion = 1
 
 // Limits that protect decoders from malicious or corrupt metadata.
 const (
-	MaxNameLen     = 255
-	MaxTargetLen   = 4096
-	MaxEntries     = 1 << 22
-	MaxExtents     = 1 << 24
-	MaxXattrs      = 256
-	MaxXattrValue  = 64 << 10
-	MaxInline      = 64 << 10
+	MaxNameLen    = 255
+	MaxTargetLen  = 4096
+	MaxEntries    = 1 << 22
+	MaxExtents    = 1 << 24
+	MaxXattrs     = 256
+	MaxXattrValue = 64 << 10
+	MaxInline     = 64 << 10
 )
 
 var ErrCorrupt = errors.New("corrupt metadata object")

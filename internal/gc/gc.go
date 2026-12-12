@@ -34,8 +34,8 @@ import (
 	"agentfs/internal/core"
 	"agentfs/internal/engine"
 	"agentfs/internal/meta"
-	"agentfs/internal/obs"
 	"agentfs/internal/objects"
+	"agentfs/internal/obs"
 	"agentfs/internal/storage"
 )
 
@@ -166,10 +166,10 @@ func (c *Collector) Run(ctx context.Context, o Options) (*Report, error) {
 
 	sweepStart := time.Now()
 	type cand struct {
-		key    string
-		h      core.Hash
-		pack   bool
-		size   int64
+		key  string
+		h    core.Hash
+		pack bool
+		size int64
 	}
 	var cands []cand
 	prefix := objects.TenantPrefix(c.Tenant)

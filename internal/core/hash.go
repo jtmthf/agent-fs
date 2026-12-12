@@ -22,10 +22,10 @@ var ZeroHash Hash
 // Sum returns the address of logical bytes b.
 func Sum(b []byte) Hash { return sha256.Sum256(b) }
 
-func (h Hash) IsZero() bool    { return h == ZeroHash }
-func (h Hash) String() string  { return hex.EncodeToString(h[:]) }
-func (h Hash) Short() string   { return hex.EncodeToString(h[:6]) }
-func (h Hash) Bytes() []byte   { b := h; return b[:] }
+func (h Hash) IsZero() bool                 { return h == ZeroHash }
+func (h Hash) String() string               { return hex.EncodeToString(h[:]) }
+func (h Hash) Short() string                { return hex.EncodeToString(h[:6]) }
+func (h Hash) Bytes() []byte                { b := h; return b[:] }
 func (h Hash) MarshalText() ([]byte, error) { return []byte(h.String()), nil }
 func (h *Hash) UnmarshalText(b []byte) error {
 	p, err := ParseHash(string(b))

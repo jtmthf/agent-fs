@@ -18,8 +18,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"agentfs/internal/core"
-	"agentfs/internal/obs"
 	"agentfs/internal/objects"
+	"agentfs/internal/obs"
 )
 
 // Store is the PostgreSQL metadata store.
@@ -518,12 +518,12 @@ func (s *Store) Publish(ctx context.Context, req PublishRequest) (PublishResult,
 	}
 	defer tx.Rollback(ctx)
 	var (
-		headID      string
-		gen         int64
-		holder      *string
-		token       *int64
-		expires     *time.Time
-		dbNow       time.Time
+		headID  string
+		gen     int64
+		holder  *string
+		token   *int64
+		expires *time.Time
+		dbNow   time.Time
 	)
 	err = tx.QueryRow(ctx, `SELECT head_id::text, generation, lease_holder, lease_token, lease_expires, now() FROM branches
 		WHERE fs_id=$1 AND name=$2 FOR UPDATE`, req.FsID, req.Branch).Scan(&headID, &gen, &holder, &token, &expires, &dbNow)

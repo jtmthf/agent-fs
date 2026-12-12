@@ -65,7 +65,7 @@ func NewReader(api API, disk *cache.Disk, cfg ReaderConfig) *Reader {
 	}
 }
 
-func (r *Reader) API() API { return r.api }
+func (r *Reader) API() API          { return r.api }
 func (r *Reader) Disk() *cache.Disk { return r.disk }
 
 func diskKey(ref core.Ref, kind Kind) string {

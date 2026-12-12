@@ -17,8 +17,8 @@ import (
 	"agentfs/internal/chunker"
 	"agentfs/internal/core"
 	"agentfs/internal/engine"
-	"agentfs/internal/obs"
 	"agentfs/internal/objects"
+	"agentfs/internal/obs"
 	pb "agentfs/pkg/protocol/agentfs/v1"
 )
 
@@ -68,6 +68,7 @@ type Session struct {
 	FS     *pb.Filesystem
 	Branch string // empty for snapshot mounts
 	Disk   *cache.Disk
+	Remote *RemoteObjects
 
 	mu       sync.Mutex
 	lease    *pb.LeaseResponse
@@ -184,7 +185,8 @@ func (s *Session) initEnv(f *pb.Filesystem) error {
 	if o.Reader != nil {
 		rc = *o.Reader
 	}
-	rd := objects.NewReader(&RemoteObjects{S: s.c.Sessions}, disk, rc)
+	s.Remote = &RemoteObjects{S: s.c.Sessions}
+	rd := objects.NewReader(s.Remote, disk, rc)
 	ec := engine.DefaultConfig()
 	if cfg := f.Config; cfg != nil {
 		if cfg.Chunker != "" {

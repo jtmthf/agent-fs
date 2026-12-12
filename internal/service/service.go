@@ -26,23 +26,23 @@ import (
 	"agentfs/internal/engine"
 	"agentfs/internal/gc"
 	"agentfs/internal/meta"
-	"agentfs/internal/obs"
 	"agentfs/internal/objects"
+	"agentfs/internal/obs"
 	"agentfs/internal/storage"
 )
 
 type Config struct {
-	CacheDir      string
-	CacheBytes    int64
-	SpoolDir      string
-	GCGrace       time.Duration
-	MaxCommitAge  time.Duration
-	LeaseTTL      time.Duration
-	MountTTL      time.Duration
-	GatewayIdle   time.Duration
-	Engine        engine.Config
-	Secret        []byte
-	ServerID      string
+	CacheDir        string
+	CacheBytes      int64
+	SpoolDir        string
+	GCGrace         time.Duration
+	MaxCommitAge    time.Duration
+	LeaseTTL        time.Duration
+	MountTTL        time.Duration
+	GatewayIdle     time.Duration
+	Engine          engine.Config
+	Secret          []byte
+	ServerID        string
 	KeepCheckpoints int
 }
 
@@ -84,13 +84,13 @@ type Service struct {
 	Meta  *meta.Store
 	Store storage.Store
 
-	mu    sync.Mutex
-	envs  map[string]*engine.Env      // tenant|configkey
-	rds   map[string]*objects.Reader  // tenant
-	gws   map[string]*gateway         // fsID/branch
-	ros   map[core.Hash]*roVolume     // read-only volumes by root
-	hub   hub
-	stop  chan struct{}
+	mu   sync.Mutex
+	envs map[string]*engine.Env     // tenant|configkey
+	rds  map[string]*objects.Reader // tenant
+	gws  map[string]*gateway        // fsID/branch
+	ros  map[core.Hash]*roVolume    // read-only volumes by root
+	hub  hub
+	stop chan struct{}
 }
 
 type roVolume struct {
@@ -646,16 +646,16 @@ func (s *Service) checkTicket(fsID, branch, ticket string) (time.Time, error) {
 
 // PublishArgs is a remote client's commit.
 type PublishArgs struct {
-	FsID, Branch    string
-	Token           int64
-	Holder          string
-	ExpectedHead    string
-	Ticket          string
-	Root            core.Hash
-	Name            *string
-	Kind            string
-	Message         string
-	Metadata        map[string]string
+	FsID, Branch string
+	Token        int64
+	Holder       string
+	ExpectedHead string
+	Ticket       string
+	Root         core.Hash
+	Name         *string
+	Kind         string
+	Message      string
+	Metadata     map[string]string
 }
 
 // Publish validates and publishes a client commit. The root object (and

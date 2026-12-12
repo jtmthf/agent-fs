@@ -6,6 +6,7 @@ import (
 	"io"
 	"path"
 	"strings"
+	"sync"
 	"syscall"
 
 	"agentfs/internal/core"
@@ -172,11 +173,11 @@ func (v *Volume) ReadAtPath(ctx context.Context, p string, off, n int64) ([]byte
 
 // WriteOptions control WriteFile.
 type WriteOptions struct {
-	Mode       uint32
-	Uid, Gid   uint32
-	MkdirAll   bool
-	Exclusive  bool   // fail if the file exists
-	Append     bool
+	Mode      uint32
+	Uid, Gid  uint32
+	MkdirAll  bool
+	Exclusive bool // fail if the file exists
+	Append    bool
 }
 
 // WriteFile creates or replaces a file's contents.
@@ -378,4 +379,63 @@ func (v *Volume) walk(ctx context.Context, dir core.Ino, p string, fn WalkFunc) 
 		}
 	}
 	return nil
+}
+
+// PrewarmStats reports what Prewarm loaded.
+type PrewarmStats struct {
+	Dirs  int   `json:"dirs"`
+	Files int   `json:"files"`
+	Bytes int64 `json:"bytes"`
+}
+
+// Prewarm hydrates the tree under root into the local caches: directory
+// nodes always, file contents if content is set (bounded by maxFile).
+func (v *Volume) Prewarm(ctx context.Context, root string, content bool, maxFile int64, concurrency int) (PrewarmStats, error) {
+	var st PrewarmStats
+	if concurrency <= 0 {
+		concurrency = 16
+	}
+	type job struct {
+		ino  core.Ino
+		size int64
+	}
+	jobs := make(chan job, 1024)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	for i := 0; i < concurrency; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			buf := make([]byte, 1<<20)
+			for j := range jobs {
+				for off := int64(0); off < j.size; off += int64(len(buf)) {
+					n, err := v.Read(ctx, j.ino, buf, off, nil)
+					if err != nil || n == 0 {
+						break
+					}
+				}
+				mu.Lock()
+				st.Files++
+				st.Bytes += j.size
+				mu.Unlock()
+			}
+		}()
+	}
+	err := v.Walk(ctx, root, func(p string, a Attr) error {
+		if a.Type == core.TypeDir {
+			mu.Lock()
+			st.Dirs++
+			mu.Unlock()
+		} else if content && a.Type == core.TypeReg && (maxFile <= 0 || int64(a.Size) <= maxFile) {
+			select {
+			case jobs <- job{a.Ino, int64(a.Size)}:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		return nil
+	})
+	close(jobs)
+	wg.Wait()
+	return st, err
 }

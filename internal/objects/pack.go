@@ -61,8 +61,8 @@ func (p *PackBuilder) Add(h core.Hash, kind Kind, size uint32, frame []byte) cor
 	return core.Ref{Hash: h, Size: size, Stored: e.Stored, Pack: p.ID, Off: off}
 }
 
-func (p *PackBuilder) Len() int     { return len(p.buf) }
-func (p *PackBuilder) Count() int   { return len(p.entries) }
+func (p *PackBuilder) Len() int             { return len(p.buf) }
+func (p *PackBuilder) Count() int           { return len(p.entries) }
 func (p *PackBuilder) Entries() []PackEntry { return p.entries }
 
 // Finish appends the index and trailer and returns the pack bytes.

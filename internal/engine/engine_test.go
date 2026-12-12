@@ -108,11 +108,11 @@ func TestCommitAndReopen(t *testing.T) {
 	ctx := context.Background()
 	v := h.open(h.empty(), false)
 	files := map[string][]byte{
-		"/a.txt":           []byte("hello"),
-		"/src/main.go":     []byte("package main\n"),
-		"/src/big.bin":     rnd(1, 1<<20+123),
-		"/src/deep/x/y/z":  rnd(2, 5000),
-		"/empty":           {},
+		"/a.txt":          []byte("hello"),
+		"/src/main.go":    []byte("package main\n"),
+		"/src/big.bin":    rnd(1, 1<<20+123),
+		"/src/deep/x/y/z": rnd(2, 5000),
+		"/empty":          {},
 	}
 	for p, d := range files {
 		write(t, v, p, d)

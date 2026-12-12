@@ -51,11 +51,11 @@ type DiffOptions struct {
 }
 
 type differ struct {
-	env      *Env
-	opts     DiffOptions
-	la, lb   map[core.Ino]*core.LinkedInode
-	changes  []Change
-	stats    DiffStats
+	env     *Env
+	opts    DiffOptions
+	la, lb  map[core.Ino]*core.LinkedInode
+	changes []Change
+	stats   DiffStats
 }
 
 // Diff compares two committed roots. Subtrees whose DirNode addresses are
@@ -349,8 +349,8 @@ func without(fs []string, drop ...string) []string {
 
 // Conflict is a path changed incompatibly on both sides of a merge.
 type Conflict struct {
-	Path  string     `json:"path"`
-	Ours  ChangeKind `json:"ours"`
+	Path   string     `json:"path"`
+	Ours   ChangeKind `json:"ours"`
 	Theirs ChangeKind `json:"theirs"`
 }
 

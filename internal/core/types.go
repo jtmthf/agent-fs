@@ -171,8 +171,8 @@ type Stats struct {
 // Root is the immutable top-level object of one filesystem version.
 type Root struct {
 	RootAttr Attr // attributes of the root directory
-	Tree     Ref // DirNode of the root directory
-	Links    Ref // LinkTable, zero Hash if no multiply-linked inodes
+	Tree     Ref  // DirNode of the root directory
+	Links    Ref  // LinkTable, zero Hash if no multiply-linked inodes
 	NextIno  Ino
 	Stats    Stats
 	Parent   Hash // previous root in this lineage, zero for the first

@@ -113,9 +113,17 @@ func (d *dec) count(max int) int {
 	return int(n)
 }
 
+// attrHasAtime flags (in the type byte) that an explicit atime follows.
+// Trees written before atime support decode unchanged.
+const attrHasAtime = 0x80
+
 func (e *enc) attr(a *Attr) {
 	e.uv(uint64(a.Ino))
-	e.u8(byte(a.Type))
+	t := byte(a.Type)
+	if a.Atime != 0 {
+		t |= attrHasAtime
+	}
+	e.u8(t)
 	e.uv(uint64(a.Mode))
 	e.uv(uint64(a.Uid))
 	e.uv(uint64(a.Gid))
@@ -123,6 +131,9 @@ func (e *enc) attr(a *Attr) {
 	e.uv(uint64(a.Nlink))
 	e.sv(a.Mtime)
 	e.sv(a.Ctime)
+	if a.Atime != 0 {
+		e.sv(a.Atime)
+	}
 	e.uv(uint64(a.Rdev))
 	e.str(a.Target)
 	e.uv(uint64(len(a.Xattrs)))
@@ -134,7 +145,8 @@ func (e *enc) attr(a *Attr) {
 
 func (d *dec) attr(a *Attr) {
 	a.Ino = Ino(d.uv())
-	a.Type = FileType(d.u8())
+	t := d.u8()
+	a.Type = FileType(t &^ attrHasAtime)
 	a.Mode = uint32(d.uv())
 	a.Uid = uint32(d.uv())
 	a.Gid = uint32(d.uv())
@@ -142,6 +154,11 @@ func (d *dec) attr(a *Attr) {
 	a.Nlink = uint32(d.uv())
 	a.Mtime = d.sv()
 	a.Ctime = d.sv()
+	if t&attrHasAtime != 0 {
+		if a.Atime = d.sv(); a.Atime == 0 {
+			d.fail() // non-canonical
+		}
+	}
 	a.Rdev = uint32(d.uv())
 	a.Target = d.strMax(MaxTargetLen)
 	n := d.count(MaxXattrs)

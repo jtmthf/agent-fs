@@ -1,0 +1,5 @@
+bin/
+.data/
+benchmarks/results/raw/
+**/*.test
+.git

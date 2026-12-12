@@ -263,6 +263,13 @@ func (v *Volume) cutLocked(ctx context.Context, w *objects.Writer) (*cutState, e
 					e.Content.Extents = nil
 				}
 			case core.TypeDir:
+				// Persist the directory's link count so unloaded
+				// directories report it without being fetched.
+				if c.children != nil {
+					e.Attr.Nlink = uint32(2 + c.nsub)
+				} else {
+					e.Attr.Nlink = max(c.attr.Nlink, 2)
+				}
 				ref, err := build(c)
 				if err != nil {
 					return core.Ref{}, err

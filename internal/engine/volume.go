@@ -407,10 +407,9 @@ func (v *Volume) attrOf(n *node) Attr {
 	case core.TypeDir:
 		a.Nlink = uint32(2 + n.nsub)
 		if n.children == nil {
-			// Unloaded directory: nlink unknown without loading, report 2
-			// plus a hint is not available; callers needing exact nlink
-			// load the directory (Getattr does).
-			a.Nlink = 2
+			// Unloaded directory: use the link count persisted in its
+			// entry (trees written before it was persisted store 1).
+			a.Nlink = max(n.attr.Nlink, 2)
 		}
 	case core.TypeReg:
 		a.Nlink = max(n.attr.Nlink, 1)

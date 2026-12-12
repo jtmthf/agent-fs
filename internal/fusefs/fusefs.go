@@ -138,7 +138,10 @@ func fill(a engine.Attr, out *fuse.Attr) {
 	ms, mn := uint64(a.Mtime/1e9), uint32(a.Mtime%1e9)
 	cs, cn := uint64(a.Ctime/1e9), uint32(a.Ctime%1e9)
 	out.Mtime, out.Mtimensec = ms, mn
-	out.Atime, out.Atimensec = ms, mn // atime is not persisted
+	out.Atime, out.Atimensec = ms, mn
+	if a.Atime != 0 {
+		out.Atime, out.Atimensec = uint64(a.Atime/1e9), uint32(a.Atime%1e9)
+	}
 	out.Ctime, out.Ctimensec = cs, cn
 }
 
@@ -172,6 +175,7 @@ func NewRoot(v *engine.Volume, o Options) (fs.InodeEmbedder, *fs.Options) {
 		EntryTimeout:    &o.EntryTTL,
 		AttrTimeout:     &o.AttrTTL,
 		NegativeTimeout: &neg,
+		NullPermissions: true, // mode 0000 files are legal
 		RootStableAttr:  &fs.StableAttr{Ino: uint64(core.RootIno)},
 		MountOptions: fuse.MountOptions{
 			FsName:        name,
@@ -248,9 +252,15 @@ func (n *node) Readdir(ctx context.Context) (fs.DirStream, syscall.Errno) {
 	if e := track("readdir", t, err); e != 0 {
 		return nil, e
 	}
-	out := make([]fuse.DirEntry, len(ents))
-	for i, e := range ents {
-		out[i] = fuse.DirEntry{Name: e.Name, Ino: uint64(e.Ino), Mode: typeMode(e.Type)}
+	out := make([]fuse.DirEntry, 0, len(ents)+2)
+	parent := uint64(n.ino)
+	if _, p := n.Parent(); p != nil {
+		parent = p.StableAttr().Ino
+	}
+	out = append(out, fuse.DirEntry{Name: ".", Ino: uint64(n.ino), Mode: syscall.S_IFDIR},
+		fuse.DirEntry{Name: "..", Ino: parent, Mode: syscall.S_IFDIR})
+	for _, e := range ents {
+		out = append(out, fuse.DirEntry{Name: e.Name, Ino: uint64(e.Ino), Mode: typeMode(e.Type)})
 	}
 	return fs.NewListDirStream(out), 0
 }

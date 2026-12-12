@@ -199,7 +199,7 @@ func (d *differ) entry(ctx context.Context, p string, ea, eb *core.Entry) error 
 	isDir := aa.Type == core.TypeDir
 	fields := attrFields(&aa, &ab, isDir)
 	if d.opts.IgnoreMtime {
-		fields = without(fields, "mtime", "ctime")
+		fields = without(fields, "mtime", "ctime", "atime")
 	}
 	switch aa.Type {
 	case core.TypeDir:
@@ -314,6 +314,9 @@ func attrFields(a, b *core.Attr, dir bool) []string {
 	}
 	if !dir && a.Mtime != b.Mtime {
 		f = append(f, "mtime")
+	}
+	if a.Atime != b.Atime {
+		f = append(f, "atime")
 	}
 	if a.Rdev != b.Rdev {
 		f = append(f, "rdev")

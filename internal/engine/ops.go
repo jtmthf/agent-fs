@@ -543,7 +543,7 @@ type SetAttr struct {
 	Gid   *uint32
 	Size  *uint64
 	Mtime *int64
-	Atime *int64 // accepted and ignored: agentfs does not persist atime
+	Atime *int64 // persisted; reads never update atime
 }
 
 // Setattr updates attributes (chmod, chown, truncate, utimes).
@@ -591,11 +591,13 @@ func (v *Volume) Setattr(ctx context.Context, ino core.Ino, s SetAttr) (Attr, er
 		n.attr.Mtime = *s.Mtime
 		changed = true
 	}
+	if s.Atime != nil && *s.Atime != n.attr.Atime {
+		n.attr.Atime = *s.Atime
+		changed = true
+	}
 	if changed {
 		n.attr.Ctime = now()
 		v.touch(n)
-	} else if s.Atime != nil {
-		// atime-only updates are accepted without dirtying the inode.
 	}
 	return v.attrOf(n), nil
 }

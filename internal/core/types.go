@@ -92,15 +92,19 @@ type Xattr struct {
 
 // Attr holds the inode attributes that are persisted in immutable metadata.
 type Attr struct {
-	Ino    Ino
-	Type   FileType
-	Mode   uint32 // permission and setuid/setgid/sticky bits (07777)
-	Uid    uint32
-	Gid    uint32
-	Size   uint64
-	Nlink  uint32 // for regular files; directories derive nlink
-	Mtime  int64  // unix nanos
-	Ctime  int64  // unix nanos
+	Ino   Ino
+	Type  FileType
+	Mode  uint32 // permission and setuid/setgid/sticky bits (07777)
+	Uid   uint32
+	Gid   uint32
+	Size  uint64
+	Nlink uint32 // for regular files; directories derive nlink
+	Mtime int64  // unix nanos
+	Ctime int64  // unix nanos
+	// Atime is persisted only when explicitly set (utimensat/touch -a);
+	// reads never update it (noatime semantics). 0 = unset, reported as
+	// Mtime.
+	Atime  int64
 	Rdev   uint32
 	Target string // symlink target
 	Xattrs []Xattr

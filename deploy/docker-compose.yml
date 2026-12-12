@@ -32,6 +32,40 @@ services:
       timeout: 3s
       retries: 60
 
+  # The agentfs control plane: the only component holding database and
+  # object store credentials.
+  afs-server:
+    build: {context: .., dockerfile: deploy/Dockerfile}
+    image: agentfs:dev
+    command: ["afs-server", "-listen", ":7070"]
+    environment:
+      AGENTFS_DATABASE_URL: postgres://agentfs:agentfs@postgres:5432/agentfs?sslmode=disable
+      AGENTFS_S3_ENDPOINT: s3:8333
+      AGENTFS_S3_ACCESS_KEY: agentfs
+      AGENTFS_S3_SECRET_KEY: agentfs-secret
+      AGENTFS_CACHE_DIR: /cache
+      AGENTFS_BOOTSTRAP_TOKEN: dev-admin-token
+    ports: ["57070:7070"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      s3: {condition: service_healthy}
+    profiles: [server]
+
+  # An execution environment (sandbox): FUSE-mounts agentfs with only an API
+  # token. Start several with `docker compose run --rm agent ...`.
+  agent:
+    image: agentfs:dev
+    environment:
+      AFS_SERVER: http://afs-server:7070
+      AFS_TOKEN: dev-admin-token
+      AFS_CACHE_DIR: /cache
+    devices: ["/dev/fuse"]
+    cap_add: [SYS_ADMIN]
+    security_opt: ["apparmor:unconfined"]
+    tmpfs: ["/cache:size=8g"]
+    volumes: ["..:/src"]
+    profiles: [agent]
+
 volumes:
   pgdata:
   s3data:

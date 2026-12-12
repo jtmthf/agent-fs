@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "agentfs",
+      "credentials": [{ "accessKey": "agentfs", "secretKey": "agentfs-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

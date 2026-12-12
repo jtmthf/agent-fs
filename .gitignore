@@ -1,0 +1,5 @@
+/bin/
+/.data/
+*.test
+*.prof
+/benchmarks/results/raw/

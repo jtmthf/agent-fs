@@ -1,0 +1,37 @@
+name: agentfs
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: agentfs
+      POSTGRES_PASSWORD: agentfs
+      POSTGRES_DB: agentfs
+    command: ["postgres", "-c", "max_connections=300", "-c", "shared_buffers=256MB", "-c", "synchronous_commit=on"]
+    ports: ["55432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentfs"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # S3-compatible object storage. MinIO no longer publishes community images,
+  # so local development uses SeaweedFS's S3 gateway. Any S3 endpoint works
+  # (set AGENTFS_S3_ENDPOINT); the server creates the bucket on startup.
+  s3:
+    image: chrislusf/seaweedfs:latest
+    command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json", "-volume.max=0", "-master.volumeSizeLimitMB=1024"]
+    ports: ["58333:8333"]
+    volumes:
+      - s3data:/data
+      - ./s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz || exit 1"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+volumes:
+  pgdata:
+  s3data:

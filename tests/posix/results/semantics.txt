@@ -1,0 +1,40 @@
+# targeted POSIX semantics on agentfs, kernel 6.8.0-100-generic, 2026-12-12T16:51:43Z
+## checkpointed mode
+PASS open_read_write_close 
+PASS unlinked_open_file 
+PASS atomic_rename_replace_under_readers (200 replacements, 4 concurrent readers)
+PASS rename_noreplace_and_exchange 
+PASS concurrent_appends (8 processes x 500 O_APPEND writes, no lost or torn lines)
+PASS truncate_and_sparse 
+PASS partial_writes_and_fd_consistency 
+PASS mmap_shared_write (MAP_SHARED write + msync visible via read)
+PASS file_locking (flock + fcntl byte-range locks exclude other processes on this mount)
+PASS executable_files 
+PASS symlinks_and_hardlinks 
+PASS directory_ops 
+PASS concurrent_writers_distinct_files 
+PASS fsync_semantics (fsync took 0.0 ms; cross-client visibility is checked by run-semantics.sh)
+14/14 passed
+## cross-client visibility after fsync (checkpointed)
+another client reads: <not visible>
+PASS checkpointed fsync is local-only until checkpoint (as documented)
+PASS visible after checkpoint
+## durable mode
+PASS open_read_write_close 
+PASS unlinked_open_file 
+PASS atomic_rename_replace_under_readers (200 replacements, 4 concurrent readers)
+PASS rename_noreplace_and_exchange 
+PASS concurrent_appends (8 processes x 500 O_APPEND writes, no lost or torn lines)
+PASS truncate_and_sparse 
+PASS partial_writes_and_fd_consistency 
+PASS mmap_shared_write (MAP_SHARED write + msync visible via read)
+PASS file_locking (flock + fcntl byte-range locks exclude other processes on this mount)
+PASS executable_files 
+PASS symlinks_and_hardlinks 
+PASS directory_ops 
+PASS concurrent_writers_distinct_files 
+PASS fsync_semantics (fsync took 110.9 ms; cross-client visibility is checked by run-semantics.sh)
+14/14 passed
+## cross-client visibility after fsync (durable)
+another client reads: synced
+PASS durable fsync is visible to other clients

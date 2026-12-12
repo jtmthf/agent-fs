@@ -120,16 +120,17 @@ func fileCommands() []*cobra.Command {
 	write.Flags().StringVar(&expVer, "expected-version", "", `fail unless the file has this version ("" = must not exist)`)
 	write.Flags().StringVarP(&msg, "message", "m", "", "commit message")
 
+	var mkParents bool
 	mkdir := &cobra.Command{Use: "mkdir FS[@BRANCH]:/PATH", Short: "Create a directory", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, a []string) error {
 		fs, br, p := splitTarget(a[0])
-		r, err := cl().Files.Mkdir(ctx(), connect.NewRequest(&pb.MkdirRequest{Filesystem: fs, Branch: br, Path: p, Parents: parents}))
+		r, err := cl().Files.Mkdir(ctx(), connect.NewRequest(&pb.MkdirRequest{Filesystem: fs, Branch: br, Path: p, Parents: mkParents}))
 		if err != nil {
 			return err
 		}
 		out(r.Msg, func() {})
 		return nil
 	}}
-	mkdir.Flags().BoolVarP(&parents, "parents", "p", false, "create parents")
+	mkdir.Flags().BoolVarP(&mkParents, "parents", "p", false, "create parents")
 
 	var recursive bool
 	rm := &cobra.Command{Use: "rm FS[@BRANCH]:/PATH", Short: "Remove a file or directory", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, a []string) error {

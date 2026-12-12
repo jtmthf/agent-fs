@@ -381,11 +381,11 @@ func Verify(ctx context.Context, env *engine.Env, st storage.Store, tenant strin
 
 // RefStats summarizes the objects reachable from a set of roots.
 type RefStats struct {
-	Roots         int   `json:"roots"`
-	Objects       int   `json:"objects"`
-	LogicalBytes  int64 `json:"unique_logical_bytes"` // after dedup, before compression
-	StoredBytes   int64 `json:"unique_stored_bytes"`  // after dedup and compression
-	Directories   int   `json:"directories"`
+	Roots        int   `json:"roots"`
+	Objects      int   `json:"objects"`
+	LogicalBytes int64 `json:"unique_logical_bytes"` // after dedup, before compression
+	StoredBytes  int64 `json:"unique_stored_bytes"`  // after dedup and compression
+	Directories  int   `json:"directories"`
 }
 
 // Referenced walks every object reachable from roots (each shared object

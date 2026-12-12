@@ -4,11 +4,12 @@ Status: accepted
 
 ## Decision
 **Commit:**
-1. Cut: under the volume lock, snapshot the dirty state (clear dirty flags
-   optimistically and keep a generation number per file).
-2. Chunk and upload the dirty file regions and the rewritten directories.
-   Small objects are packed into packs of about 8 MiB. Nothing is published
-   yet, and the filesystem stays writable during upload.
+1. Cut: under the volume lock, chunk and hash the dirty file regions and
+   re-encode the dirty directories. Clear the dirty flags optimistically
+   and record a generation number per file.
+2. Upload the new objects without holding the lock. Small objects are packed
+   into packs of about 8 MiB. Nothing is published yet, and the filesystem
+   stays writable during the upload.
 3. Register the uploaded objects in the blob index only after they are
    durable.
 4. Publish: one PostgreSQL transaction locks the branch row

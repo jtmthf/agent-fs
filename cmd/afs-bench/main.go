@@ -204,19 +204,26 @@ func readAll(ctx context.Context, v *engine.Volume, root string) (int64, int) {
 func benchChunking(ctx context.Context) {
 	nSmall := int(5000 * *scale)
 	bigSize := int(128 << 20 * *scale)
-	src := sourceTree(1, nSmall)
-	big := randBytes(2, bigSize)
-	// v2: insert 100 bytes in the middle of the big file, edit 1% of small files.
-	big2 := append(append(append([]byte{}, big[:bigSize/2]...), randBytes(3, 100)...), big[bigSize/2:]...)
-	src2 := append([]file(nil), src...)
-	r := rand.New(rand.NewSource(4))
-	for i := 0; i < nSmall/100; i++ {
-		k := r.Intn(len(src2))
-		src2[k] = file{src2[k].path, append(append([]byte{}, src2[k].data...), []byte("\n// edited\n")...)}
-	}
-	var logical int64 = int64(bigSize)
-	for _, f := range src {
-		logical += int64(len(f.data))
+	// Each configuration gets its own data with the same shape (different
+	// seeds). Dedup is per tenant and object hashes cover logical bytes, so
+	// identical data would let later configurations reuse objects uploaded
+	// by earlier ones and under-report what they store.
+	dataset := func(seed int64) (src, src2 []file, big, big2 []byte, logical int64) {
+		src = sourceTree(seed, nSmall)
+		big = randBytes(seed+1, bigSize)
+		// v2: insert 100 bytes in the middle of the big file, edit 1% of small files.
+		big2 = append(append(append([]byte{}, big[:bigSize/2]...), randBytes(seed+2, 100)...), big[bigSize/2:]...)
+		src2 = append([]file(nil), src...)
+		r := rand.New(rand.NewSource(seed + 3))
+		for i := 0; i < nSmall/100; i++ {
+			k := r.Intn(len(src2))
+			src2[k] = file{src2[k].path, append(append([]byte{}, src2[k].data...), []byte("\n// edited\n")...)}
+		}
+		logical = int64(bigSize)
+		for _, f := range src {
+			logical += int64(len(f.data))
+		}
+		return
 	}
 	type cfg struct {
 		name string
@@ -233,7 +240,8 @@ func benchChunking(ctx context.Context) {
 		{"fastcdc-1M-nocompress", &pb.FSConfig{Chunker: "fastcdc:1M", Compress: &f}},
 		{"fastcdc-1M-noinline", &pb.FSConfig{Chunker: "fastcdc:1M", InlineMax: -1}},
 	}
-	for _, cf := range cfgs {
+	for ci, cf := range cfgs {
+		src, src2, big, big2, logical := dataset(int64(5000 + 10*ci))
 		name := fmt.Sprintf("chunk-%s-%s", cf.name, runID)
 		createFS(ctx, name, cf.c)
 		s := open(ctx, name, "main", client.Checkpointed)
@@ -371,11 +379,20 @@ func benchHydration(ctx context.Context) {
 	nBig := int(1024 * *scale)
 	createFS(ctx, name, nil)
 	s := open(ctx, name, "main", client.Checkpointed)
+	// Blobs are generated as they are written and only their paths are kept:
+	// holding 1 GiB of blob data (plus GC headroom) got afs-bench OOM-killed
+	// in the 8 GiB VM.
 	var big []file
-	for i := 0; i < nBig; i++ {
-		big = append(big, file{fmt.Sprintf("/datasets/shard%02d/blob%04d.bin", i%32, i), randBytes(int64(100+i), 1<<20)})
+	for i := 0; i < nBig; i += 64 {
+		var batch []file
+		for j := i; j < min(i+64, nBig); j++ {
+			batch = append(batch, file{fmt.Sprintf("/datasets/shard%02d/blob%04d.bin", j%32, j), randBytes(int64(100+j), 1<<20)})
+		}
+		writeAll(ctx, s.Volume, batch)
+		for _, f := range batch {
+			big = append(big, file{path: f.path})
+		}
 	}
-	writeAll(ctx, s.Volume, big)
 	writeAll(ctx, s.Volume, sourceTree(8, int(20000**scale)))
 	_, res, err := s.Checkpoint(ctx, "full", "")
 	must(err)

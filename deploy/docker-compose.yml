@@ -20,8 +20,20 @@ services:
   # so local development uses SeaweedFS's S3 gateway. Any S3 endpoint works
   # (set AGENTFS_S3_ENDPOINT); the server creates the bucket on startup.
   s3:
+    # Each bucket is a SeaweedFS collection that takes several volume slots;
+    # -volume.max=0 sizes the slot count from free disk at startup, which
+    # ran out after a few benchmark buckets. Volumes are not preallocated,
+    # so a high fixed limit costs no disk.
     image: chrislusf/seaweedfs:latest
-    command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json", "-volume.max=0", "-master.volumeSizeLimitMB=1024"]
+    command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json", "-volume.max=400", "-master.volumeSizeLimitMB=1024",
+              # Bounded memory: unbounded upload buffering reached 3.1 GB RSS
+              # and the VM's OOM killer stopped SeaweedFS mid-benchmark.
+              "-volume.index=leveldb", "-s3.concurrentUploadLimitMB=256", "-filer.concurrentUploadLimitMB=256",
+              "-volume.concurrentUploadLimitMB=256", "-s3.readerCacheSizeMB=256", "-s3.cacheCapacityMB=128"]
+    environment:
+      # Go heap soft limit: transient upload/read buffers otherwise let the
+      # heap double past 2 GB between collections in an 8 GB VM.
+      GOMEMLIMIT: 1536MiB
     ports: ["58333:8333"]
     volumes:
       - s3data:/data

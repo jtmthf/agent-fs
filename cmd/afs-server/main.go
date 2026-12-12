@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -44,6 +45,27 @@ func envDur(k string, def time.Duration) time.Duration {
 }
 
 func main() {
+	// Admin subcommand, run where the server's DB credentials live (e.g.
+	// docker compose exec afs-server afs-server tenant-create NAME TOKEN).
+	// Benchmarks use it to give every run a fresh tenant, so per-tenant
+	// dedup can't reuse objects uploaded by an earlier run.
+	if len(os.Args) == 4 && os.Args[1] == "tenant-create" {
+		ctx := context.Background()
+		m, err := meta.Open(ctx, env("AGENTFS_DATABASE_URL", "postgres://agentfs:agentfs@localhost:55432/agentfs?sslmode=disable"), migrations.FS)
+		if err != nil {
+			fatal("metadata store", err)
+		}
+		defer m.Close()
+		name, token := os.Args[2], os.Args[3]
+		if err := m.EnsureTenant(ctx, name, name); err != nil {
+			fatal("create tenant", err)
+		}
+		if err := m.CreateToken(ctx, token, meta.Token{TenantID: name, Name: name + "-admin", Access: meta.AccessAdmin}, nil); err != nil {
+			fatal("create token", err)
+		}
+		fmt.Printf("tenant %s created with an admin token\n", name)
+		return
+	}
 	listen := flag.String("listen", env("AGENTFS_LISTEN", ":7070"), "listen address")
 	dsn := flag.String("db", env("AGENTFS_DATABASE_URL", "postgres://agentfs:agentfs@localhost:55432/agentfs?sslmode=disable"), "PostgreSQL DSN")
 	backend := flag.String("storage", env("AGENTFS_STORAGE", "s3"), "object storage backend: s3 | local")

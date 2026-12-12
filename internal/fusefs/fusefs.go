@@ -45,26 +45,28 @@ type node struct {
 }
 
 var (
-	_ fs.NodeLookuper      = (*node)(nil)
-	_ fs.NodeGetattrer     = (*node)(nil)
-	_ fs.NodeSetattrer     = (*node)(nil)
-	_ fs.NodeReaddirer     = (*node)(nil)
-	_ fs.NodeMkdirer       = (*node)(nil)
-	_ fs.NodeCreater       = (*node)(nil)
-	_ fs.NodeMknoder       = (*node)(nil)
-	_ fs.NodeSymlinker     = (*node)(nil)
-	_ fs.NodeReadlinker    = (*node)(nil)
-	_ fs.NodeLinker        = (*node)(nil)
-	_ fs.NodeUnlinker      = (*node)(nil)
-	_ fs.NodeRmdirer       = (*node)(nil)
-	_ fs.NodeRenamer       = (*node)(nil)
-	_ fs.NodeOpener        = (*node)(nil)
-	_ fs.NodeFsyncer       = (*node)(nil)
-	_ fs.NodeStatfser      = (*node)(nil)
-	_ fs.NodeGetxattrer    = (*node)(nil)
-	_ fs.NodeSetxattrer    = (*node)(nil)
-	_ fs.NodeListxattrer   = (*node)(nil)
-	_ fs.NodeRemovexattrer = (*node)(nil)
+	_ fs.NodeLookuper       = (*node)(nil)
+	_ fs.NodeGetattrer      = (*node)(nil)
+	_ fs.NodeSetattrer      = (*node)(nil)
+	_ fs.NodeReaddirer      = (*node)(nil)
+	_ fs.NodeMkdirer        = (*node)(nil)
+	_ fs.NodeCreater        = (*node)(nil)
+	_ fs.NodeMknoder        = (*node)(nil)
+	_ fs.NodeSymlinker      = (*node)(nil)
+	_ fs.NodeReadlinker     = (*node)(nil)
+	_ fs.NodeLinker         = (*node)(nil)
+	_ fs.NodeUnlinker       = (*node)(nil)
+	_ fs.NodeRmdirer        = (*node)(nil)
+	_ fs.NodeRenamer        = (*node)(nil)
+	_ fs.NodeOpener         = (*node)(nil)
+	_ fs.NodeFsyncer        = (*node)(nil)
+	_ fs.NodeStatfser       = (*node)(nil)
+	_ fs.NodeGetxattrer     = (*node)(nil)
+	_ fs.NodeSetxattrer     = (*node)(nil)
+	_ fs.NodeListxattrer    = (*node)(nil)
+	_ fs.NodeRemovexattrer  = (*node)(nil)
+	_ fs.NodeOpendirHandler = (*node)(nil)
+	_ fs.NodeOnForgetter    = (*node)(nil)
 )
 
 func errno(err error) syscall.Errno {
@@ -193,8 +195,18 @@ func NewRoot(v *engine.Volume, o Options) (fs.InodeEmbedder, *fs.Options) {
 func (n *node) child(ctx context.Context, a engine.Attr, out *fuse.EntryOut) *fs.Inode {
 	fill(a, &out.Attr)
 	out.Ino = uint64(a.Ino)
-	return n.NewInode(ctx, &node{fsys: n.fsys, ino: a.Ino}, fs.StableAttr{Mode: typeMode(a.Type), Ino: uint64(a.Ino)})
+	c := &node{fsys: n.fsys, ino: a.Ino}
+	in := n.NewInode(ctx, c, fs.StableAttr{Mode: typeMode(a.Type), Ino: uint64(a.Ino)})
+	if in.Operations() == fs.InodeEmbedder(c) {
+		// A new kernel-visible inode: keep the engine inode alive until
+		// the kernel forgets it (OnForget).
+		n.fsys.vol.Hold(a.Ino)
+	}
+	return in
 }
+
+// OnForget is called when the kernel drops its last reference to the inode.
+func (n *node) OnForget() { n.fsys.vol.Unhold(n.ino) }
 
 func (n *node) Lookup(ctx context.Context, name string, out *fuse.EntryOut) (*fs.Inode, syscall.Errno) {
 	t := time.Now()
@@ -263,6 +275,61 @@ func (n *node) Readdir(ctx context.Context) (fs.DirStream, syscall.Errno) {
 		out = append(out, fuse.DirEntry{Name: e.Name, Ino: uint64(e.Ino), Mode: typeMode(e.Type)})
 	}
 	return fs.NewListDirStream(out), 0
+}
+
+// OpendirHandle lets the kernel cache directory listings
+// (FOPEN_CACHE_DIR). This is safe because a mount is the branch's only
+// writer (or immutable): the kernel drops a cached listing whenever the
+// directory is modified through this mount, and nobody else modifies it.
+func (n *node) OpendirHandle(ctx context.Context, flags uint32) (fs.FileHandle, uint32, syscall.Errno) {
+	return &dirHandle{n: n}, fuse.FOPEN_CACHE_DIR | fuse.FOPEN_KEEP_CACHE, 0
+}
+
+type dirHandle struct {
+	n  *node
+	ds fs.DirStream
+}
+
+var (
+	_ fs.FileReaddirenter = (*dirHandle)(nil)
+	_ fs.FileSeekdirer    = (*dirHandle)(nil)
+	_ fs.FileReleasedirer = (*dirHandle)(nil)
+)
+
+func (d *dirHandle) open(ctx context.Context) syscall.Errno {
+	if d.ds != nil {
+		return 0
+	}
+	var e syscall.Errno
+	d.ds, e = d.n.Readdir(ctx)
+	return e
+}
+
+func (d *dirHandle) Readdirent(ctx context.Context) (*fuse.DirEntry, syscall.Errno) {
+	if e := d.open(ctx); e != 0 {
+		return nil, e
+	}
+	if !d.ds.HasNext() {
+		return nil, 0
+	}
+	ent, e := d.ds.Next()
+	return &ent, e
+}
+
+func (d *dirHandle) Seekdir(ctx context.Context, off uint64) syscall.Errno {
+	if e := d.open(ctx); e != 0 {
+		return e
+	}
+	if sd, ok := d.ds.(fs.FileSeekdirer); ok {
+		return sd.Seekdir(ctx, off)
+	}
+	return syscall.ENOTSUP
+}
+
+func (d *dirHandle) Releasedir(ctx context.Context, flags uint32) {
+	if d.ds != nil {
+		d.ds.Close()
+	}
 }
 
 func (n *node) create(ctx context.Context, op, name string, ni engine.NewInode, excl bool, out *fuse.EntryOut) (*fs.Inode, engine.Attr, syscall.Errno) {
@@ -474,7 +541,10 @@ func (h *handle) Write(ctx context.Context, data []byte, off int64) (uint32, sys
 	return uint32(n), 0
 }
 
-func (h *handle) Flush(ctx context.Context) syscall.Errno { return 0 }
+// Flush returns ENOSYS so the kernel stops sending FLUSH on every close():
+// writes are buffered in the local spool and have no close-time errors to
+// report, and POSIX locks are not forwarded to the daemon.
+func (h *handle) Flush(ctx context.Context) syscall.Errno { return syscall.ENOSYS }
 
 func (h *handle) Fsync(ctx context.Context, flags uint32) syscall.Errno { return h.fsys.barrier(ctx) }
 

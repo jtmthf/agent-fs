@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -126,7 +127,7 @@ func main() {
 	root.AddCommand(branchCmd(), snapshotCmd(), restoreCmd(), promoteCmd(), diffCmd(), conflictsCmd())
 	root.AddCommand(fileCommands()...)
 	root.AddCommand(importCmd(), exportCmd(), cacheCmd(), gcCmd(), usageCmd())
-	root.AddCommand(mountCmd(), ctlCmd())
+	root.AddCommand(mountCmd(), ctlCmd(), benchmarkCmd())
 	for _, f := range experimentCmds {
 		root.AddCommand(f())
 	}
@@ -463,4 +464,27 @@ func usageCmd() *cobra.Command {
 		})
 		return nil
 	}}
+}
+
+func benchmarkCmd() *cobra.Command {
+	var out, label string
+	var scale float64
+	c := &cobra.Command{Use: "benchmark [turns|branches|hydration|metascale|chunking]...", Short: "Run agent-workload benchmarks against the server (runs afs-bench)",
+		RunE: func(cmd *cobra.Command, a []string) error {
+			bin, err := exec.LookPath("afs-bench")
+			if err != nil {
+				return fmt.Errorf("afs-bench not found in PATH (go build ./cmd/afs-bench): %w", err)
+			}
+			args := append([]string{"-server", flagServer, "-token", flagToken, "-cache-dir", filepath.Join(flagCacheDir, "bench"), "-label", label, "-scale", fmt.Sprint(scale)}, a...)
+			if out != "" {
+				args = append([]string{"-out", out}, args...)
+			}
+			x := exec.CommandContext(ctx(), bin, args...)
+			x.Stdout, x.Stderr = os.Stdout, os.Stderr
+			return x.Run()
+		}}
+	c.Flags().StringVar(&out, "out", "", "append JSON results to this file")
+	c.Flags().StringVar(&label, "label", "cli", "label recorded with results")
+	c.Flags().Float64Var(&scale, "scale", 1, "dataset scale factor")
+	return c
 }

@@ -327,7 +327,7 @@ func (v *Volume) dropLink(n *node) {
 	case core.TypeDir:
 		v.stats.Dirs--
 	}
-	if n.open == 0 {
+	if n.open == 0 && !n.kref {
 		v.forget(n)
 	}
 }

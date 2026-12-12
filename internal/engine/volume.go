@@ -168,6 +168,7 @@ type node struct {
 	dirty bool   // attr/content differ from the committed version
 	gen   uint64 // bumped on every modification (commit fix-up)
 	open  int    // open file handles
+	kref  bool   // the kernel holds a reference (FUSE lookup count > 0)
 }
 
 // Volume is a mounted view of one filesystem version.

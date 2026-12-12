@@ -1,4 +1,4 @@
-# pjdfstest 85a8aea 2026-08-07 on agentfs (durable mode), kernel 6.8.0-100-generic, 2026-12-12T06:31:37Z
+# pjdfstest 85a8aea 2026-08-07 on agentfs (durable mode), kernel 6.8.0-100-generic, 2026-12-12T16:54:44Z
 /tmp/pjdfstest/tests/chflags/00.t .......... ok
 /tmp/pjdfstest/tests/chflags/01.t .......... ok
 /tmp/pjdfstest/tests/chflags/02.t .......... ok
@@ -245,6 +245,6 @@ Test Summary Report
   TODO passed:   1054, 1058, 1064, 1069, 1073, 1079, 1084
                 1088, 1094, 1099, 1103, 1109, 1114, 1118
                 1124, 1129, 1133, 1139, 1144
-Files=238, Tests=8798, 158 wallclock secs ( 0.68 usr  0.22 sys + 12.59 cusr  6.73 csys = 20.22 CPU)
+Files=238, Tests=8798, 160 wallclock secs ( 0.83 usr  0.27 sys + 13.19 cusr  8.46 csys = 22.75 CPU)
 Result: PASS
 persistence: OK (19 entries identical after checkpoint + cold remount)

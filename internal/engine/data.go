@@ -9,6 +9,7 @@ import (
 
 	"agentfs/internal/core"
 	"agentfs/internal/objects"
+	"agentfs/internal/obs"
 )
 
 // ivset is a sorted set of disjoint half-open intervals.
@@ -58,29 +59,103 @@ func (x ivset) find(p uint64) (int, bool) {
 
 // fileData holds a file's uncommitted writes.
 type fileData struct {
-	f       *os.File // sparse spool file; offsets equal file offsets
-	dirty   ivset    // ranges whose current bytes are in the spool
-	baseLim uint64   // committed content is visible only below this offset
+	f       *spool // sparse spool; offsets equal file offsets
+	dirty   ivset  // ranges whose current bytes are in the spool
+	baseLim uint64 // committed content is visible only below this offset
 }
 
 func (d *fileData) close() {
 	if d != nil && d.f != nil {
-		name := d.f.Name()
-		d.f.Close()
-		os.Remove(name)
+		d.f.close()
 		d.f = nil
 	}
+}
+
+// spoolMemMax: spools stay in memory until their extent passes this size,
+// then move to a sparse temp file. Most source files never touch disk
+// twice (once in the spool, once in the cache), and creating or deleting
+// many small files costs no extra local file operations.
+const spoolMemMax = 256 << 10
+
+// spool holds a file's uncommitted bytes. Access is serialized by the
+// volume lock (reads under RLock, writes under Lock).
+type spool struct {
+	dir string
+	mem []byte
+	f   *os.File
+}
+
+func (s *spool) ReadAt(p []byte, off int64) (int, error) {
+	if s.f != nil {
+		return s.f.ReadAt(p, off)
+	}
+	if off >= int64(len(s.mem)) {
+		return 0, io.EOF
+	}
+	n := copy(p, s.mem[off:])
+	if n < len(p) {
+		return n, io.EOF
+	}
+	return n, nil
+}
+
+func (s *spool) WriteAt(p []byte, off int64) (int, error) {
+	end := off + int64(len(p))
+	if s.f == nil && end > spoolMemMax {
+		f, err := os.CreateTemp(s.dir, "f-")
+		if err != nil {
+			return 0, err
+		}
+		if _, err := f.WriteAt(s.mem, 0); err != nil {
+			f.Close()
+			os.Remove(f.Name())
+			return 0, err
+		}
+		s.f, s.mem = f, nil
+	}
+	if s.f != nil {
+		return s.f.WriteAt(p, off)
+	}
+	if end > int64(len(s.mem)) {
+		if end > int64(cap(s.mem)) {
+			grown := make([]byte, end, max(end, int64(cap(s.mem))*2))
+			copy(grown, s.mem)
+			s.mem = grown
+		} else {
+			old := len(s.mem)
+			s.mem = s.mem[:end]
+			clear(s.mem[old:]) // bytes left from before a truncate
+		}
+	}
+	return copy(s.mem[off:], p), nil
+}
+
+func (s *spool) Truncate(size int64) error {
+	if s.f != nil {
+		return s.f.Truncate(size)
+	}
+	if size < int64(len(s.mem)) {
+		s.mem = s.mem[:size]
+	}
+	// Growing needs nothing: unwritten bytes read as zero (outside dirty ranges).
+	return nil
+}
+
+func (s *spool) close() {
+	if s.f != nil {
+		name := s.f.Name()
+		s.f.Close()
+		os.Remove(name)
+		s.f = nil
+	}
+	s.mem = nil
 }
 
 func (v *Volume) ensureData(n *node) (*fileData, error) {
 	if n.data != nil {
 		return n.data, nil
 	}
-	f, err := os.CreateTemp(v.spoolDir, "f-")
-	if err != nil {
-		return nil, err
-	}
-	n.data = &fileData{f: f, baseLim: n.attr.Size}
+	n.data = &fileData{f: &spool{dir: v.spoolDir}, baseLim: n.attr.Size}
 	v.dirtyFiles[n] = struct{}{}
 	return n.data, nil
 }
@@ -111,6 +186,33 @@ func (v *Volume) Release(ino core.Ino) {
 	if n.open > 0 {
 		n.open--
 	}
+	if n.open == 0 && n.attr.Nlink == 0 && !n.kref && n != v.root {
+		v.forget(n)
+	}
+}
+
+// Hold records that the kernel references ino (a FUSE inode exists for
+// it). An unlinked inode stays reachable by number until Unhold, so a path
+// resolved just before a rename-over or unlink can still be opened, as on
+// a local filesystem, instead of failing with ESTALE.
+func (v *Volume) Hold(ino core.Ino) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if n, ok := v.byIno[ino]; ok {
+		n.kref = true
+	}
+}
+
+// Unhold drops the kernel's reference (FUSE FORGET) and releases the inode
+// if nothing else keeps it alive.
+func (v *Volume) Unhold(ino core.Ino) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	n, ok := v.byIno[ino]
+	if !ok {
+		return
+	}
+	n.kref = false
 	if n.open == 0 && n.attr.Nlink == 0 && n != v.root {
 		v.forget(n)
 	}
@@ -131,6 +233,13 @@ type ReadAhead struct {
 
 // Read reads into p at off and returns the byte count (short at EOF).
 func (v *Volume) Read(ctx context.Context, ino core.Ino, p []byte, off int64, ra *ReadAhead) (int, error) {
+	n, err := v.read(ctx, ino, p, off, ra)
+	// Logical bytes served; with physical_read this gives read amplification.
+	obs.DataBytes.Add(ctx, "logical_read", int64(n))
+	return n, err
+}
+
+func (v *Volume) read(ctx context.Context, ino core.Ino, p []byte, off int64, ra *ReadAhead) (int, error) {
 	if err := v.ensureContent(ctx, ino); err != nil {
 		return 0, err
 	}

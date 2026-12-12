@@ -14,18 +14,35 @@ import (
 	"github.com/hanwen/go-fuse/v2/fs"
 	"github.com/spf13/cobra"
 
+	"agentfs/internal/chunker"
 	"agentfs/internal/fusefs"
+	"agentfs/internal/objects"
 	"agentfs/pkg/client"
 )
 
 func mountCmd() *cobra.Command {
 	var mode string
 	var every, ttl time.Duration
-	var debug, allowOther, discard bool
-	var ready string
+	var debug, allowOther, discard, readOnly bool
+	var ready, memCache string
 	c := &cobra.Command{Use: "mount FS[@REF] MOUNTPOINT", Short: "Mount a filesystem with FUSE (Linux)", Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, a []string) error {
 		c := context.Background()
-		s, st, err := openSession(c, a[0], client.Mode(mode), "fuse", func(o *client.SessionOptions) { o.CheckpointEvery = every })
+		if readOnly {
+			mode = string(client.Immutable)
+		}
+		memBytes, err := chunker.ParseSize(memCache)
+		if err != nil {
+			return err
+		}
+		s, st, err := openSession(c, a[0], client.Mode(mode), "fuse", func(o *client.SessionOptions) {
+			o.CheckpointEvery = every
+			// The kernel page cache already holds file data (FOPEN_KEEP_CACHE),
+			// so the daemon's own memory cache can stay small; the disk cache
+			// holds the rest.
+			rc := objects.DefaultReaderConfig()
+			rc.MemBytes, rc.SegMemBytes = memBytes, memBytes/2
+			o.Reader = &rc
+		})
 		if err != nil {
 			return err
 		}
@@ -80,11 +97,13 @@ func mountCmd() *cobra.Command {
 		return nil
 	}}
 	c.Flags().StringVar(&mode, "mode", "checkpointed", "immutable | checkpointed | durable")
+	c.Flags().BoolVar(&readOnly, "read-only", false, "same as --mode immutable")
 	c.Flags().DurationVar(&every, "checkpoint-every", 0, "auto-checkpoint interval (checkpointed mode)")
-	c.Flags().DurationVar(&ttl, "cache-ttl", 30*time.Second, "kernel entry/attr cache TTL")
+	c.Flags().DurationVar(&ttl, "cache-ttl", time.Hour, "kernel entry/attr cache TTL (safe to be long: a mount is its branch's only writer)")
 	c.Flags().BoolVar(&debug, "debug", false, "FUSE debug logging")
 	c.Flags().BoolVar(&allowOther, "allow-other", false, "allow other users to access the mount")
 	c.Flags().BoolVar(&discard, "discard", false, "discard uncommitted changes on unmount")
 	c.Flags().StringVar(&ready, "ready-file", "", "write the pid here once mounted")
+	c.Flags().StringVar(&memCache, "mem-cache", "64M", "in-memory object cache (plus half as much for pack segments)")
 	return c
 }

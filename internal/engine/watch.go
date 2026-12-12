@@ -15,6 +15,7 @@ const (
 	EventRename EventOp = "rename"
 	EventWrite  EventOp = "write"
 	EventCommit EventOp = "commit"
+	EventReady  EventOp = "ready" // subscription established
 )
 
 // Event is a change notification. Delivery is best-effort: slow

@@ -1,0 +1,473 @@
+syntax = "proto3";
+
+package agentfs.v1;
+
+option go_package = "agentfs/pkg/protocol/agentfs/v1;agentfsv1";
+
+// ---------------------------------------------------------------------------
+// Common types
+// ---------------------------------------------------------------------------
+
+message FSConfig {
+  string chunker = 1;          // e.g. "fastcdc:1M", "fixed:4M"
+  int32 inline_max = 2;
+  int32 pack_threshold = 3;    // -1 disables packing
+  optional bool compress = 4;
+  int32 keep_checkpoints = 5;
+}
+
+message Filesystem {
+  string id = 1;
+  string name = 2;
+  string tenant_id = 3;
+  string default_branch = 4;
+  FSConfig config = 5;
+  string cloned_from = 6;
+  int64 created_at_unix_ms = 7;
+}
+
+message Stats {
+  uint64 files = 1;
+  uint64 dirs = 2;
+  uint64 symlinks = 3;
+  uint64 logical_bytes = 4;
+}
+
+message Snapshot {
+  string id = 1;
+  string fs_id = 2;
+  string name = 3;
+  string root = 4;
+  string parent_id = 5;
+  string kind = 6;
+  string branch = 7;
+  string author = 8;
+  string message = 9;
+  map<string, string> metadata = 10;
+  int64 logical_bytes = 11;
+  int64 files = 12;
+  int64 created_at_unix_ms = 13;
+}
+
+message Branch {
+  string fs_id = 1;
+  string name = 2;
+  string head_id = 3;
+  string head_root = 4;
+  int64 generation = 5;
+  string lease_holder = 6;
+  int64 lease_expires_unix_ms = 7;
+  string lease_mode = 8;
+  string created_from = 9;
+  int64 updated_at_unix_ms = 10;
+}
+
+message Mount {
+  string id = 1;
+  string client_id = 2;
+  string fs_id = 3;
+  string branch = 4;
+  string snapshot_id = 5;
+  string root = 6;
+  string mode = 7;
+  bool read_only = 8;
+  int64 heartbeat_unix_ms = 9;
+}
+
+message FileInfo {
+  string path = 1;
+  string name = 2;
+  string type = 3;
+  uint64 size = 4;
+  uint32 mode = 5;
+  uint32 uid = 6;
+  uint32 gid = 7;
+  int64 mtime_ns = 8;
+  uint64 ino = 9;
+  uint32 nlink = 10;
+  string target = 11;
+  string version = 12;
+}
+
+message Change {
+  string kind = 1;
+  string path = 2;
+  string old_path = 3;
+  string type = 4;
+  repeated string fields = 5;
+  uint64 old_size = 6;
+  uint64 new_size = 7;
+}
+
+message MutationResult {
+  FileInfo file = 1;
+  string snapshot_id = 2;
+  string root = 3;
+  int64 generation = 4;
+}
+
+// ---------------------------------------------------------------------------
+// Resource management and versioning
+// ---------------------------------------------------------------------------
+
+service FilesystemService {
+  rpc CreateFilesystem(CreateFilesystemRequest) returns (CreateFilesystemResponse);
+  rpc ListFilesystems(ListFilesystemsRequest) returns (ListFilesystemsResponse);
+  rpc GetFilesystem(GetFilesystemRequest) returns (GetFilesystemResponse);
+  rpc DeleteFilesystem(DeleteFilesystemRequest) returns (DeleteFilesystemResponse);
+  rpc CloneFilesystem(CloneFilesystemRequest) returns (CreateFilesystemResponse);
+  rpc CreateBranch(CreateBranchRequest) returns (Branch);
+  rpc ListBranches(ListBranchesRequest) returns (ListBranchesResponse);
+  rpc DeleteBranch(DeleteBranchRequest) returns (DeleteBranchResponse);
+  rpc CreateSnapshot(CreateSnapshotRequest) returns (Snapshot);
+  rpc ListSnapshots(ListSnapshotsRequest) returns (ListSnapshotsResponse);
+  rpc DeleteSnapshot(DeleteSnapshotRequest) returns (DeleteSnapshotResponse);
+  rpc Restore(RestoreRequest) returns (Branch);
+  rpc Promote(PromoteRequest) returns (Branch);
+  rpc Diff(DiffRequest) returns (DiffResponse);
+  rpc Conflicts(ConflictsRequest) returns (ConflictsResponse);
+  rpc GarbageCollect(GarbageCollectRequest) returns (GarbageCollectResponse);
+  rpc Usage(UsageRequest) returns (UsageResponse);
+  rpc ResolveRef(ResolveRefRequest) returns (ResolveRefResponse);
+}
+
+message CreateFilesystemRequest {
+  string name = 1;
+  FSConfig config = 2;
+}
+message CreateFilesystemResponse {
+  Filesystem filesystem = 1;
+  Snapshot initial = 2;
+}
+message ListFilesystemsRequest {}
+message ListFilesystemsResponse { repeated Filesystem filesystems = 1; }
+message GetFilesystemRequest { string name = 1; }
+message GetFilesystemResponse {
+  Filesystem filesystem = 1;
+  repeated Branch branches = 2;
+  int32 named_snapshots = 3;
+  repeated Mount mounts = 4;
+  Stats head_stats = 5;
+}
+message DeleteFilesystemRequest { string name = 1; }
+message DeleteFilesystemResponse {}
+message CloneFilesystemRequest {
+  string source = 1;
+  string ref = 2;
+  string name = 3;
+}
+message CreateBranchRequest {
+  string filesystem = 1;
+  string name = 2;
+  string from = 3;  // branch, snapshot, "branch:x", "snap:x"; empty = default branch
+}
+message ListBranchesRequest { string filesystem = 1; }
+message ListBranchesResponse { repeated Branch branches = 1; }
+message DeleteBranchRequest {
+  string filesystem = 1;
+  string name = 2;
+  bool force = 3;
+}
+message DeleteBranchResponse {}
+message CreateSnapshotRequest {
+  string filesystem = 1;
+  string branch = 2;
+  string name = 3;
+  string message = 4;
+  map<string, string> metadata = 5;
+}
+message ListSnapshotsRequest {
+  string filesystem = 1;
+  bool all = 2;  // include unnamed checkpoints
+  int32 limit = 3;
+}
+message ListSnapshotsResponse { repeated Snapshot snapshots = 1; }
+message DeleteSnapshotRequest {
+  string filesystem = 1;
+  string ref = 2;
+}
+message DeleteSnapshotResponse {}
+message RestoreRequest {
+  string filesystem = 1;
+  string branch = 2;
+  string ref = 3;
+  string expected_head = 4;
+}
+message PromoteRequest {
+  string filesystem = 1;
+  string source = 2;
+  string target = 3;
+  string expected_head = 4;
+}
+message DiffRequest {
+  string filesystem = 1;
+  string ref_a = 2;
+  string filesystem_b = 3;
+  string ref_b = 4;
+  bool expand = 5;
+  bool ignore_mtime = 6;
+}
+message DiffResponse {
+  repeated Change changes = 1;
+  int32 dirs_compared = 2;
+  int32 dirs_skipped = 3;
+  int32 entries_seen = 4;
+}
+message ConflictsRequest {
+  string filesystem = 1;
+  string base = 2;
+  string ours = 3;
+  string theirs = 4;
+}
+message Conflict {
+  string path = 1;
+  string ours = 2;
+  string theirs = 3;
+}
+message ConflictsResponse { repeated Conflict conflicts = 1; }
+message GarbageCollectRequest {
+  bool dry_run = 1;
+  int64 grace_seconds = 2;
+  bool quarantine = 3;
+  int32 keep_checkpoints = 4;
+}
+message GarbageCollectResponse { string report_json = 1; }
+message UsageRequest {}
+message UsageResponse { string usage_json = 1; }
+message ResolveRefRequest {
+  string filesystem = 1;
+  string ref = 2;
+}
+message ResolveRefResponse {
+  Filesystem filesystem = 1;
+  string root = 2;
+  string snapshot_id = 3;
+  Branch branch = 4;
+}
+
+// ---------------------------------------------------------------------------
+// File gateway: programmatic file access without an execution environment
+// ---------------------------------------------------------------------------
+
+service FileService {
+  rpc Stat(PathRequest) returns (FileInfo);
+  rpc ListDir(PathRequest) returns (ListDirResponse);
+  rpc ReadFile(ReadFileRequest) returns (stream ReadFileResponse);
+  rpc WriteFile(WriteFileRequest) returns (MutationResult);
+  rpc Mkdir(MkdirRequest) returns (MutationResult);
+  rpc Remove(RemoveRequest) returns (MutationResult);
+  rpc Rename(RenameRequest) returns (MutationResult);
+  rpc Symlink(SymlinkRequest) returns (MutationResult);
+  rpc Glob(GlobRequest) returns (ListDirResponse);
+  rpc SearchPaths(SearchPathsRequest) returns (ListDirResponse);
+  rpc Grep(GrepRequest) returns (GrepResponse);
+  rpc Watch(WatchRequest) returns (stream WatchEvent);
+}
+
+message PathRequest {
+  string filesystem = 1;
+  string ref = 2;   // branch or snapshot; empty = default branch
+  string path = 3;
+}
+message ListDirResponse { repeated FileInfo entries = 1; }
+message ReadFileRequest {
+  string filesystem = 1;
+  string ref = 2;
+  string path = 3;
+  int64 offset = 4;
+  int64 length = 5;  // <= 0: to end of file
+}
+message ReadFileResponse {
+  FileInfo info = 1;  // first message only
+  bytes data = 2;
+}
+message WriteFileRequest {
+  string filesystem = 1;
+  string branch = 2;
+  string path = 3;
+  bytes data = 4;
+  uint32 mode = 5;
+  bool mkdir_all = 6;
+  bool append = 7;
+  bool exclusive = 8;
+  optional int64 expected_generation = 9;
+  optional string expected_version = 10;
+  string message = 11;
+}
+message MkdirRequest {
+  string filesystem = 1;
+  string branch = 2;
+  string path = 3;
+  bool parents = 4;
+  uint32 mode = 5;
+}
+message RemoveRequest {
+  string filesystem = 1;
+  string branch = 2;
+  string path = 3;
+  bool recursive = 4;
+  optional int64 expected_generation = 5;
+}
+message RenameRequest {
+  string filesystem = 1;
+  string branch = 2;
+  string from = 3;
+  string to = 4;
+  bool no_replace = 5;
+  optional int64 expected_generation = 6;
+}
+message SymlinkRequest {
+  string filesystem = 1;
+  string branch = 2;
+  string path = 3;
+  string target = 4;
+}
+message GlobRequest {
+  string filesystem = 1;
+  string ref = 2;
+  string pattern = 3;
+  int32 limit = 4;
+}
+message SearchPathsRequest {
+  string filesystem = 1;
+  string ref = 2;
+  string root = 3;
+  string regex = 4;
+  int32 limit = 5;
+}
+message GrepRequest {
+  string filesystem = 1;
+  string ref = 2;
+  string root = 3;
+  string regex = 4;
+  string glob = 5;
+  int32 limit = 6;
+}
+message GrepMatch {
+  string path = 1;
+  int32 line = 2;
+  string text = 3;
+}
+message GrepResponse { repeated GrepMatch matches = 1; }
+message WatchRequest {
+  string filesystem = 1;
+  string branch = 2;
+  string prefix = 3;
+}
+message WatchEvent {
+  string path = 1;
+  string op = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Sessions: the interface mount clients (FUSE, execution environments) use.
+// Clients never receive object storage or database credentials: all object
+// traffic is tenant-scoped and verified by the server.
+// ---------------------------------------------------------------------------
+
+service SessionService {
+  rpc AcquireLease(AcquireLeaseRequest) returns (LeaseResponse);
+  rpc RenewLease(LeaseRef) returns (LeaseResponse);
+  rpc ReleaseLease(LeaseRef) returns (Empty);
+  rpc CommitTicket(CommitTicketRequest) returns (CommitTicketResponse);
+  rpc Publish(PublishRequest) returns (PublishResponse);
+  rpc RegisterMount(RegisterMountRequest) returns (Mount);
+  rpc HeartbeatMount(HeartbeatMountRequest) returns (Empty);
+  rpc Unmount(UnmountRequest) returns (Empty);
+
+  rpc LookupObjects(LookupObjectsRequest) returns (LookupObjectsResponse);
+  rpc PutObjects(PutObjectsRequest) returns (Empty);
+  rpc PutPack(PutPackRequest) returns (Empty);
+  rpc GetObject(GetObjectRequest) returns (GetObjectResponse);
+  rpc GetPackRange(GetPackRangeRequest) returns (GetObjectResponse);
+}
+
+message Empty {}
+
+message AcquireLeaseRequest {
+  string filesystem = 1;
+  string branch = 2;
+  string holder = 3;
+  string mode = 4;
+}
+message LeaseRef {
+  string fs_id = 1;
+  string branch = 2;
+  int64 token = 3;
+}
+message LeaseResponse {
+  string fs_id = 1;
+  string branch = 2;
+  string holder = 3;
+  int64 token = 4;
+  int64 expires_unix_ms = 5;
+  Branch head = 6;
+  int64 ttl_ms = 7;
+}
+message CommitTicketRequest {
+  string fs_id = 1;
+  string branch = 2;
+}
+message CommitTicketResponse { string ticket = 1; }
+message PublishRequest {
+  string fs_id = 1;
+  string branch = 2;
+  int64 token = 3;
+  string holder = 4;
+  string expected_head = 5;
+  string ticket = 6;
+  string root = 7;
+  string name = 8;  // optional snapshot name
+  string kind = 9;
+  string message = 10;
+  map<string, string> metadata = 11;
+}
+message PublishResponse {
+  Snapshot snapshot = 1;
+  int64 generation = 2;
+}
+message RegisterMountRequest {
+  string fs_id = 1;
+  string branch = 2;
+  string snapshot_id = 3;
+  string root = 4;
+  string mode = 5;
+  bool read_only = 6;
+  string client_id = 7;
+  string client_name = 8;
+  string client_kind = 9;
+}
+message HeartbeatMountRequest {
+  string mount_id = 1;
+  string root = 2;
+}
+message UnmountRequest { string mount_id = 1; }
+
+message ObjectLocation {
+  bytes hash = 1;
+  uint32 kind = 2;
+  uint32 size = 3;
+  uint32 stored = 4;
+  bytes pack = 5;
+  uint64 off = 6;
+}
+message LookupObjectsRequest { repeated bytes hashes = 1; }
+message LookupObjectsResponse { repeated ObjectLocation found = 1; }
+message PutObject {
+  bytes hash = 1;
+  uint32 kind = 2;
+  uint32 size = 3;
+  bytes data = 4;
+}
+message PutObjectsRequest { repeated PutObject objects = 1; }
+message PutPackRequest {
+  bytes id = 1;
+  bytes data = 2;
+}
+message GetObjectRequest { bytes hash = 1; }
+message GetPackRangeRequest {
+  bytes pack = 1;
+  int64 offset = 2;
+  int64 length = 3;
+}
+message GetObjectResponse { bytes data = 1; }

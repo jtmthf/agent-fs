@@ -34,6 +34,15 @@ func env(k, def string) string {
 	return def
 }
 
+func envDur(k string, def time.Duration) time.Duration {
+	if v := os.Getenv(k); v != "" {
+		if d, err := time.ParseDuration(v); err == nil {
+			return d
+		}
+	}
+	return def
+}
+
 func main() {
 	listen := flag.String("listen", env("AGENTFS_LISTEN", ":7070"), "listen address")
 	dsn := flag.String("db", env("AGENTFS_DATABASE_URL", "postgres://agentfs:agentfs@localhost:55432/agentfs?sslmode=disable"), "PostgreSQL DSN")
@@ -45,10 +54,10 @@ func main() {
 	s3bucket := flag.String("s3-bucket", env("AGENTFS_S3_BUCKET", "agentfs"), "S3 bucket")
 	s3tls := flag.Bool("s3-tls", env("AGENTFS_S3_TLS", "") == "1", "use TLS for S3")
 	cacheDir := flag.String("cache-dir", env("AGENTFS_CACHE_DIR", "./.data/server-cache"), "server cache directory")
-	latency := flag.Duration("inject-latency", 0, "add latency to every object request (models remote storage)")
-	grace := flag.Duration("gc-grace", time.Hour, "GC grace period")
-	maxCommit := flag.Duration("max-commit-age", 20*time.Minute, "maximum commit duration (must be < gc-grace)")
-	leaseTTL := flag.Duration("lease-ttl", 30*time.Second, "writer lease TTL")
+	latency := flag.Duration("inject-latency", envDur("AGENTFS_INJECT_LATENCY", 0), "add latency to every object request (models remote storage)")
+	grace := flag.Duration("gc-grace", envDur("AGENTFS_GC_GRACE", time.Hour), "GC grace period")
+	maxCommit := flag.Duration("max-commit-age", envDur("AGENTFS_MAX_COMMIT_AGE", 20*time.Minute), "maximum commit duration (must be < gc-grace)")
+	leaseTTL := flag.Duration("lease-ttl", envDur("AGENTFS_LEASE_TTL", 30*time.Second), "writer lease TTL")
 	bootstrapTenant := flag.String("bootstrap-tenant", env("AGENTFS_BOOTSTRAP_TENANT", "dev"), "tenant to create at startup")
 	bootstrapToken := flag.String("bootstrap-token", env("AGENTFS_BOOTSTRAP_TOKEN", "dev-admin-token"), "admin token to create at startup (empty: none)")
 	flag.Parse()

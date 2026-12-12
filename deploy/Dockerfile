@@ -17,7 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential pkg-config autoconf automake libtool libacl1-dev \
       nodejs npm python3 fio hyperfine e2fsprogs zfsutils-linux nbd-client kmod attr \
     && rm -rf /var/lib/apt/lists/* \
-    && npm install -g pnpm@9 typescript@5 >/dev/null 2>&1 \
+    && npm install -g pnpm@11 typescript@5 >/dev/null 2>&1 \
     && ln -s /usr/bin/fdfind /usr/local/bin/fd
 COPY --from=build /usr/local/go /usr/local/go
 ENV PATH=/usr/local/go/bin:/root/go/bin:$PATH GOTOOLCHAIN=local

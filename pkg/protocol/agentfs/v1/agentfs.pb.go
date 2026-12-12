@@ -2443,6 +2443,7 @@ func (x *GarbageCollectResponse) GetReportJson() string {
 
 type UsageRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Filesystem    string                 `protobuf:"bytes,1,opt,name=filesystem,proto3" json:"filesystem,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2475,6 +2476,13 @@ func (x *UsageRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use UsageRequest.ProtoReflect.Descriptor instead.
 func (*UsageRequest) Descriptor() ([]byte, []int) {
 	return file_agentfs_v1_agentfs_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *UsageRequest) GetFilesystem() string {
+	if x != nil {
+		return x.Filesystem
+	}
+	return ""
 }
 
 type UsageResponse struct {
@@ -5187,8 +5195,11 @@ const file_agentfs_v1_agentfs_proto_rawDesc = "" +
 	"\x10keep_checkpoints\x18\x04 \x01(\x05R\x0fkeepCheckpoints\"9\n" +
 	"\x16GarbageCollectResponse\x12\x1f\n" +
 	"\vreport_json\x18\x01 \x01(\tR\n" +
-	"reportJson\"\x0e\n" +
-	"\fUsageRequest\".\n" +
+	"reportJson\".\n" +
+	"\fUsageRequest\x12\x1e\n" +
+	"\n" +
+	"filesystem\x18\x01 \x01(\tR\n" +
+	"filesystem\".\n" +
 	"\rUsageResponse\x12\x1d\n" +
 	"\n" +
 	"usage_json\x18\x01 \x01(\tR\tusageJson\"E\n" +

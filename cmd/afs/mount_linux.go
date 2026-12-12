@@ -59,7 +59,11 @@ func mountCmd() *cobra.Command {
 					if err := srv.Unmount(); err == nil {
 						return
 					} else if i == 49 {
-						slog.Error("unmount failed (busy?)", "err", err)
+						// Still busy after 10s: detach lazily so new
+						// accesses fail, and finish when the last user
+						// lets go (signal again to retry).
+						slog.Error("unmount busy; detaching lazily", "err", err)
+						syscall.Unmount(a[1], syscall.MNT_DETACH)
 					}
 					time.Sleep(200 * time.Millisecond)
 				}

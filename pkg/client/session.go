@@ -197,7 +197,9 @@ func (s *Session) initEnv(f *pb.Filesystem) error {
 			ec.Chunker = ch
 		}
 		if cfg.InlineMax > 0 {
-			ec.InlineMax = int(cfg.InlineMax)
+			ec.InlineMax = min(int(cfg.InlineMax), core.MaxInline)
+		} else if cfg.InlineMax < 0 {
+			ec.InlineMax = 0 // inlining disabled
 		}
 		if cfg.PackThreshold != 0 {
 			ec.Writer.PackThreshold = max(int(cfg.PackThreshold), 0)

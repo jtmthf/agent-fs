@@ -166,6 +166,8 @@ func (s *Service) EngineConfig(fc meta.FSConfig) (engine.Config, error) {
 	}
 	if fc.InlineMax > 0 {
 		ec.InlineMax = min(fc.InlineMax, core.MaxInline)
+	} else if fc.InlineMax < 0 {
+		ec.InlineMax = 0 // inlining disabled
 	}
 	if fc.PackThreshold != 0 {
 		ec.Writer.PackThreshold = max(fc.PackThreshold, 0)
@@ -773,6 +775,69 @@ type Usage struct {
 	PhysicalBytes   int64   `json:"physical_bytes"`
 	PhysicalObjects int64   `json:"physical_objects"`
 	SharingRatio    float64 `json:"sharing_ratio"` // logical (all heads) / physical
+}
+
+// FSUsage is the storage accounting of one filesystem.
+type FSUsage struct {
+	Filesystem         string      `json:"filesystem"`
+	Branches           int         `json:"branches"`
+	Snapshots          int         `json:"snapshots"`
+	LogicalDefaultHead int64       `json:"logical_default_head_bytes"`
+	LogicalAllHeads    int64       `json:"logical_all_heads_bytes"`
+	LogicalAllSnaps    int64       `json:"logical_all_snapshots_bytes"`
+	Physical           gc.RefStats `json:"physical"`
+	// Logical bytes of every head and snapshot divided by the unique stored
+	// bytes they reference: the space saved by copy-on-write sharing,
+	// deduplication and compression together.
+	SharingRatio float64 `json:"sharing_ratio"`
+	DedupRatio   float64 `json:"dedup_ratio"` // all-snapshot logical / unique logical (no compression)
+}
+
+// FilesystemUsage computes logical vs physical usage for one filesystem by
+// walking every snapshot and head (cost grows with the unique metadata).
+func (s *Service) FilesystemUsage(ctx context.Context, p Principal, fsName string) (FSUsage, error) {
+	f, err := s.fs(ctx, p, fsName, meta.AccessRead)
+	if err != nil {
+		return FSUsage{}, err
+	}
+	brs, err := s.Meta.ListBranches(ctx, f.ID)
+	if err != nil {
+		return FSUsage{}, err
+	}
+	snaps, err := s.Meta.ListSnapshots(ctx, f.ID, true, 1<<30)
+	if err != nil {
+		return FSUsage{}, err
+	}
+	u := FSUsage{Filesystem: f.Name, Branches: len(brs), Snapshots: len(snaps)}
+	var roots []core.Hash
+	byID := map[string]meta.Snapshot{}
+	for _, sn := range snaps {
+		byID[sn.ID] = sn
+		u.LogicalAllSnaps += sn.LogicalBytes
+		roots = append(roots, sn.Root)
+	}
+	for _, b := range brs {
+		sn := byID[b.HeadID]
+		u.LogicalAllHeads += sn.LogicalBytes
+		if b.Name == f.DefaultBranch {
+			u.LogicalDefaultHead = sn.LogicalBytes
+		}
+		roots = append(roots, b.HeadRoot)
+	}
+	env, err := s.Env(p.Tenant, f.Config)
+	if err != nil {
+		return u, err
+	}
+	if u.Physical, err = gc.Referenced(ctx, env, roots); err != nil {
+		return u, err
+	}
+	if u.Physical.StoredBytes > 0 {
+		u.SharingRatio = float64(u.LogicalAllSnaps) / float64(u.Physical.StoredBytes)
+	}
+	if u.Physical.LogicalBytes > 0 {
+		u.DedupRatio = float64(u.LogicalAllSnaps) / float64(u.Physical.LogicalBytes)
+	}
+	return u, nil
 }
 
 func (s *Service) Usage(ctx context.Context, p Principal) (Usage, error) {

@@ -84,9 +84,13 @@ type liveSet struct {
 	packs   map[core.Hash]bool
 	visited map[core.Hash]bool // metadata objects already traversed
 	dirs    int
+	sizes   map[core.Hash][2]int64 // optional: logical, stored size per object
 }
 
 func (l *liveSet) addRef(r core.Ref) {
+	if l.sizes != nil {
+		l.sizes[r.Hash] = [2]int64{int64(r.Size), int64(r.Stored)}
+	}
 	if r.Packed() {
 		l.packs[r.Pack] = true
 	} else {
@@ -373,4 +377,40 @@ func Verify(ctx context.Context, env *engine.Env, st storage.Store, tenant strin
 		n++
 	}
 	return n, nil
+}
+
+// RefStats summarizes the objects reachable from a set of roots.
+type RefStats struct {
+	Roots         int   `json:"roots"`
+	Objects       int   `json:"objects"`
+	LogicalBytes  int64 `json:"unique_logical_bytes"` // after dedup, before compression
+	StoredBytes   int64 `json:"unique_stored_bytes"`  // after dedup and compression
+	Directories   int   `json:"directories"`
+}
+
+// Referenced walks every object reachable from roots (each shared object
+// is counted once) and sums their sizes: the physical footprint of a set
+// of snapshots, independent of other filesystems in the tenant.
+func Referenced(ctx context.Context, env *engine.Env, roots []core.Hash) (RefStats, error) {
+	c := &Collector{Env: env}
+	live := &liveSet{objects: map[core.Hash]bool{}, packs: map[core.Hash]bool{}, visited: map[core.Hash]bool{}, sizes: map[core.Hash][2]int64{}}
+	seen := map[core.Hash]bool{}
+	st := RefStats{}
+	for _, r := range roots {
+		if seen[r] {
+			continue
+		}
+		seen[r] = true
+		st.Roots++
+		if err := c.mark(ctx, live, r); err != nil {
+			return st, err
+		}
+	}
+	for _, sz := range live.sizes {
+		st.Objects++
+		st.LogicalBytes += sz[0]
+		st.StoredBytes += sz[1]
+	}
+	st.Directories = live.dirs
+	return st, nil
 }

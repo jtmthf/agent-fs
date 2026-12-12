@@ -232,7 +232,7 @@ message GarbageCollectRequest {
   int32 keep_checkpoints = 4;
 }
 message GarbageCollectResponse { string report_json = 1; }
-message UsageRequest {}
+message UsageRequest { string filesystem = 1; } // empty: whole tenant
 message UsageResponse { string usage_json = 1; }
 message ResolveRefRequest {
   string filesystem = 1;

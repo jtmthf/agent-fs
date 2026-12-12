@@ -257,6 +257,14 @@ func (h *fsHandler) GarbageCollect(ctx context.Context, r *connect.Request[pb.Ga
 }
 
 func (h *fsHandler) Usage(ctx context.Context, r *connect.Request[pb.UsageRequest]) (*connect.Response[pb.UsageResponse], error) {
+	if r.Msg.Filesystem != "" {
+		u, err := h.svc.FilesystemUsage(ctx, PrincipalFrom(ctx), r.Msg.Filesystem)
+		if err != nil {
+			return nil, toConnect(err)
+		}
+		b, _ := json.Marshal(u)
+		return connect.NewResponse(&pb.UsageResponse{UsageJson: string(b)}), nil
+	}
 	u, err := h.svc.Usage(ctx, PrincipalFrom(ctx))
 	if err != nil {
 		return nil, err

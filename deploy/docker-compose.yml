@@ -45,6 +45,10 @@ services:
       AGENTFS_S3_SECRET_KEY: agentfs-secret
       AGENTFS_CACHE_DIR: /cache
       AGENTFS_BOOTSTRAP_TOKEN: dev-admin-token
+      AGENTFS_GC_GRACE: ${AGENTFS_GC_GRACE:-1h}
+      AGENTFS_MAX_COMMIT_AGE: ${AGENTFS_MAX_COMMIT_AGE:-20m}
+      AGENTFS_LEASE_TTL: ${AGENTFS_LEASE_TTL:-30s}
+      AGENTFS_INJECT_LATENCY: ${AGENTFS_INJECT_LATENCY:-0s}
     ports: ["57070:7070"]
     depends_on:
       postgres: {condition: service_healthy}
@@ -66,6 +70,21 @@ services:
     volumes: ["..:/src"]
     profiles: [agent]
 
+  # Benchmark runner: privileged so it can build ext4/ZFS baselines on loop
+  # devices and drop kernel caches. Seeds (repos, module/package stores)
+  # persist in a volume so runs don't depend on the network.
+  bench:
+    image: agentfs:dev
+    privileged: true
+    environment:
+      AFS_SERVER: http://afs-server:7070
+      AFS_TOKEN: dev-admin-token
+      AFS_CACHE_DIR: /cache
+    volumes: ["..:/src", "benchseed:/seed", "benchwork:/bench"]
+    profiles: [bench]
+
 volumes:
+  benchseed:
+  benchwork:
   pgdata:
   s3data:

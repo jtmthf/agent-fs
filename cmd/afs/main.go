@@ -23,6 +23,9 @@ import (
 	pb "agentfs/pkg/protocol/agentfs/v1"
 )
 
+// experimentCmds are platform-specific commands registered by init().
+var experimentCmds []func() *cobra.Command
+
 var (
 	flagServer   string
 	flagToken    string
@@ -124,6 +127,9 @@ func main() {
 	root.AddCommand(fileCommands()...)
 	root.AddCommand(importCmd(), exportCmd(), cacheCmd(), gcCmd(), usageCmd())
 	root.AddCommand(mountCmd(), ctlCmd())
+	for _, f := range experimentCmds {
+		root.AddCommand(f())
+	}
 	if err := root.Execute(); err != nil {
 		code := 1
 		if e := client.Errno(err); e != syscall.EIO {
@@ -421,13 +427,31 @@ func gcCmd() *cobra.Command {
 }
 
 func usageCmd() *cobra.Command {
-	return &cobra.Command{Use: "usage", Short: "Logical vs physical storage for this tenant", RunE: func(cmd *cobra.Command, a []string) error {
-		r, err := cl().FS.Usage(ctx(), connect.NewRequest(&pb.UsageRequest{}))
+	return &cobra.Command{Use: "usage [FS]", Short: "Logical vs physical storage (one filesystem, or the whole tenant)", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, a []string) error {
+		req := &pb.UsageRequest{}
+		if len(a) == 1 {
+			req.Filesystem = a[0]
+		}
+		r, err := cl().FS.Usage(ctx(), connect.NewRequest(req))
 		if err != nil {
 			return err
 		}
 		var v map[string]any
 		json.Unmarshal([]byte(r.Msg.UsageJson), &v)
+		if len(a) == 1 {
+			outJSON(v, func() {
+				num := func(m map[string]any, k string) int64 { f, _ := m[k].(float64); return int64(f) }
+				ph, _ := v["physical"].(map[string]any)
+				fmt.Printf("filesystem:                 %s (%d branches, %d snapshots)\n", v["filesystem"], num(v, "branches"), num(v, "snapshots"))
+				fmt.Printf("logical, default head:      %s\n", human(num(v, "logical_default_head_bytes")))
+				fmt.Printf("logical, all branch heads:  %s\n", human(num(v, "logical_all_heads_bytes")))
+				fmt.Printf("logical, all snapshots:     %s\n", human(num(v, "logical_all_snapshots_bytes")))
+				fmt.Printf("unique after dedup:         %s in %d objects\n", human(num(ph, "unique_logical_bytes")), num(ph, "objects"))
+				fmt.Printf("physical (stored):          %s\n", human(num(ph, "unique_stored_bytes")))
+				fmt.Printf("sharing ratio:              %.1fx (dedup alone %.1fx)\n", v["sharing_ratio"], v["dedup_ratio"])
+			})
+			return nil
+		}
 		outJSON(v, func() {
 			num := func(k string) int64 { f, _ := v[k].(float64); return int64(f) }
 			fmt.Printf("branches:                 %d\n", num("branches"))
